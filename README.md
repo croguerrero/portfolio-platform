@@ -2,7 +2,7 @@
 
 Infrastructure and reliability practices for [portfolio.slopeit.com](https://portfolio.slopeit.com). The website and its CI/CD pipeline live in [personalweb](https://github.com/croguerrero/personalweb).
 
-> **Status: early stage.** This repository does not manage any infrastructure yet. The design below is planned, and the roadmap shows what is done.
+> **Status: early stage.** The [bootstrap](bootstrap/README.md) code is ready for review but has not been applied, so this repository does not manage any infrastructure yet. The roadmap shows what is done.
 
 ## Goal
 
@@ -37,7 +37,8 @@ If a merge needs no deployment, the preview is removed without waiting for one.
 | Phase | Scope | Status |
 |---|---|---|
 | 1. Foundations | Safer deployment detection and protected `main` in `personalweb` | Done |
-| | Terraform role and state, separate production access, deployed version checks | Planned |
+| | [Terraform role and state](bootstrap/README.md) | Code ready, not applied |
+| | Separate production access, deployed version checks | Planned |
 | 2. Ephemeral environments | Create, test, update and remove a preview for each pull request | Planned |
 | 3. SLOs | Synthetic checks, error budgets, burn-rate alerts and a Grafana dashboard | Planned |
 | 4. DORA metrics | Delivery metrics based on verified deployments and recorded incidents | Planned |
