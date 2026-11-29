@@ -37,7 +37,10 @@ terraform fmt -check -recursive ..
 terraform init -backend=false -lockfile=readonly
 terraform validate
 terraform test
+../scripts/scan-iac.sh # also needs Docker and jq
 ```
+
+The last command runs Checkov on a plan created offline with placeholder values. It also fails if any of the required IAM checks did not run.
 
 ## First run
 
