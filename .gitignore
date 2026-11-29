@@ -1,0 +1,31 @@
+# Terraform state, plans and local settings can contain secrets or account details.
+# .terraform.lock.hcl is committed on purpose.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+*.tfvars.json
+*.tfbackend
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+crash.log
+crash.*.log
+.terraformrc
+terraform.rc
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editors and operating systems
+.claude/
+.idea/
+.vscode/
+.DS_Store
