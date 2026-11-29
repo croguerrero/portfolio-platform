@@ -4,16 +4,19 @@ Creates what the other Terraform stacks need. It is applied rarely, by an AWS id
 
 | Resource | Purpose |
 |---|---|
-| State bucket | Private, encrypted and versioned storage for Terraform state, with S3 native locking |
-| `portfolio-terraform` role | Day-to-day Terraform changes, with MFA and sessions of up to one hour |
-| `portfolio-workload-boundary` policy | Maximum permissions for every role that `portfolio-terraform` creates |
+| `slopeit-s3-portfolio-tfstate-shared` bucket | Private, encrypted and versioned storage for Terraform state, with S3 native locking |
+| `slopeit-iam-portfolio-terraform-shared` role | Day-to-day Terraform changes, with MFA and sessions of up to one hour |
+| `slopeit-iam-portfolio-boundary-shared` policy | Maximum permissions for every role that the Terraform role creates |
+
+Names follow the [naming convention](../README.md#naming).
 
 ## What the Terraform role can do
 
-- Use the `production` and `previews` states, but not the `bootstrap` state.
+- Use the `dev` and `prod` states, but not the `bootstrap` state.
 - Change the versioning and lifecycle settings of the production bucket. It has no direct access to the website files.
 - Change who can assume the production deployment role, but not that role's permissions.
-- Create and manage roles under `/portfolio/`. Every new role must use the boundary, which only allows listing, publishing and removing files under `pr-*` in the previews bucket.
+- Create and manage roles under `/portfolio/`. Every new role must use the boundary, which only allows listing, publishing and removing files under `pr-*` in the previews bucket (`slopeit-s3-portfolio-dev`).
+- Use S3 buckets only if they belong to this account. Bucket names are global, so another account could take a name that is not in use.
 
 It cannot change its own permissions or trust policy, or the boundary. Later phases will add permissions when they need them.
 
@@ -61,22 +64,21 @@ The state bucket does not exist yet, so the first run uses a temporary local sta
 4. Move the state to the new bucket:
 
    ```bash
-   bucket="$(terraform output -raw state_bucket_name)"
    rm backend_override.tf
-   terraform init -migrate-state -lockfile=readonly -backend-config="bucket=${bucket}"
+   terraform init -migrate-state -lockfile=readonly
    ```
 
 5. Run `terraform plan`. It must report no changes. Only then delete `tfplan`, `terraform.tfstate` and `terraform.tfstate.backup`: local state files can contain sensitive data.
 
-On another computer, set `terraform.tfvars` and run `terraform init -lockfile=readonly -backend-config="bucket=<state bucket>"`.
+On another computer, set `terraform.tfvars` and run `terraform init -lockfile=readonly`.
 
 ## Use the role
 
 Add a profile to `~/.aws/config`. The AWS CLI asks for the MFA code in the terminal:
 
 ```ini
-[profile portfolio-terraform]
-role_arn       = arn:aws:iam::<account ID>:role/portfolio-terraform
+[profile slopeit-portfolio-terraform]
+role_arn       = arn:aws:iam::<account ID>:role/slopeit-iam-portfolio-terraform-shared
 source_profile = default
 mfa_serial     = arn:aws:iam::<account ID>:mfa/<device name>
 region         = us-east-1
@@ -85,11 +87,11 @@ region         = us-east-1
 Terraform cannot ask for the MFA code, so get temporary credentials first. They are only set in the current terminal and expire after one hour at most:
 
 ```bash
-eval "$(aws configure export-credentials --profile portfolio-terraform --format env)"
+eval "$(aws configure export-credentials --profile slopeit-portfolio-terraform --format env)"
 aws sts get-caller-identity
 ```
 
-The result must show `assumed-role/portfolio-terraform`. Before working on `bootstrap/` again, open a new terminal or clear these credentials:
+The result must show `assumed-role/slopeit-iam-portfolio-terraform-shared`. Before working on `bootstrap/` again, open a new terminal or clear these credentials:
 
 ```bash
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CREDENTIAL_EXPIRATION

@@ -15,7 +15,7 @@ resource "aws_iam_policy" "workload_boundary" {
         Resource = local.previews_bucket_arn
         Condition = {
           StringLike   = { "s3:prefix" = "pr-*" }
-          StringEquals = { "aws:ResourceAccount" = var.aws_account_id }
+          StringEquals = local.only_this_account
         }
       },
       {
@@ -24,7 +24,7 @@ resource "aws_iam_policy" "workload_boundary" {
         Action   = ["s3:DeleteObject", "s3:PutObject"]
         Resource = "${local.previews_bucket_arn}/pr-*"
         Condition = {
-          StringEquals = { "aws:ResourceAccount" = var.aws_account_id }
+          StringEquals = local.only_this_account
         }
       },
     ]
@@ -35,7 +35,7 @@ resource "aws_iam_policy" "workload_boundary" {
 # code, and its sessions last one hour at most.
 resource "aws_iam_role" "terraform" {
   name                 = local.terraform_role_name
-  description          = "Manages ${local.project} with Terraform. Requires MFA."
+  description          = "Manages the ${local.project} infrastructure with Terraform. Requires MFA."
   max_session_duration = 3600
 
   assume_role_policy = jsonencode({
@@ -54,7 +54,7 @@ resource "aws_iam_role" "terraform" {
 }
 
 resource "aws_iam_role_policy" "terraform" {
-  name = "portfolio-terraform"
+  name = local.terraform_role_name
   role = aws_iam_role.terraform.id
 
   policy = jsonencode({
@@ -62,22 +62,25 @@ resource "aws_iam_role_policy" "terraform" {
     Statement = [
       # Terraform state, except the bootstrap state.
       {
-        Sid      = "ListState"
-        Effect   = "Allow"
-        Action   = "s3:ListBucket"
-        Resource = local.state_bucket_arn
+        Sid       = "ListState"
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = local.state_bucket_arn
+        Condition = { StringEquals = local.only_this_account }
       },
       {
-        Sid      = "UseStackStates"
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject"]
-        Resource = local.stack_state_arns
+        Sid       = "UseStackStates"
+        Effect    = "Allow"
+        Action    = ["s3:GetObject", "s3:PutObject"]
+        Resource  = local.stack_state_arns
+        Condition = { StringEquals = local.only_this_account }
       },
       {
-        Sid      = "LockStackStates"
-        Effect   = "Allow"
-        Action   = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
-        Resource = local.stack_lock_arns
+        Sid       = "LockStackStates"
+        Effect    = "Allow"
+        Action    = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
+        Resource  = local.stack_lock_arns
+        Condition = { StringEquals = local.only_this_account }
       },
 
       # Production bucket: versioning and lifecycle settings only, never its files.
@@ -91,7 +94,8 @@ resource "aws_iam_role_policy" "terraform" {
           "s3:PutBucketVersioning",
           "s3:PutLifecycleConfiguration",
         ]
-        Resource = local.production_bucket_arn
+        Resource  = local.production_bucket_arn
+        Condition = { StringEquals = local.only_this_account }
       },
 
       # Roles: read the project's roles, and change who can assume the production

@@ -9,9 +9,10 @@ terraform {
     }
   }
 
-  # The bucket name contains the account ID, so it is passed at init time.
+  # Backends cannot use locals: keep this name equal to local.state_bucket_name.
   # See README.md for the first run, which uses a temporary local state.
   backend "s3" {
+    bucket       = "slopeit-s3-portfolio-tfstate-shared"
     key          = "bootstrap/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true
@@ -27,9 +28,11 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = local.project
-      ManagedBy = "terraform"
-      Stack     = "bootstrap"
+      Organization = local.organization
+      Project      = local.project
+      Environment  = local.environment
+      ManagedBy    = "terraform"
+      Stack        = "bootstrap"
     }
   }
 }

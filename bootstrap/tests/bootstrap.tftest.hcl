@@ -67,7 +67,7 @@ run "terraform_role_cannot_escalate" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_role_policy.terraform.policy).Statement :
-      try(s.Condition.StringEquals["iam:PermissionsBoundary"], "") == "arn:aws:iam::123456789012:policy/portfolio-workload-boundary"
+      try(s.Condition.StringEquals["iam:PermissionsBoundary"], "") == "arn:aws:iam::123456789012:policy/slopeit-iam-portfolio-boundary-shared"
       && flatten([s.Resource]) == ["arn:aws:iam::123456789012:role/portfolio/*"]
       if s.Effect == "Allow" && length(setintersection(toset(flatten([s.Action])), toset(["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy"]))) > 0
     ])
@@ -78,8 +78,8 @@ run "terraform_role_cannot_escalate" {
     condition = anytrue([
       for s in jsondecode(aws_iam_role_policy.terraform.policy).Statement :
       s.Effect == "Deny" && s.Action == "iam:*" && toset(flatten([s.Resource])) == toset([
-        "arn:aws:iam::123456789012:policy/portfolio-workload-boundary",
-        "arn:aws:iam::123456789012:role/portfolio-terraform",
+        "arn:aws:iam::123456789012:policy/slopeit-iam-portfolio-boundary-shared",
+        "arn:aws:iam::123456789012:role/slopeit-iam-portfolio-terraform-shared",
       ])
     ])
     error_message = "The role must be denied any change to itself and its boundary."
@@ -88,9 +88,18 @@ run "terraform_role_cannot_escalate" {
   assert {
     condition = anytrue([
       for s in jsondecode(aws_iam_role_policy.terraform.policy).Statement :
-      s.Effect == "Deny" && s.Action == "s3:*" && s.Resource == "arn:aws:s3:::portfolio-platform-tfstate-123456789012/bootstrap/*"
+      s.Effect == "Deny" && s.Action == "s3:*" && s.Resource == "arn:aws:s3:::slopeit-s3-portfolio-tfstate-shared/bootstrap/*"
     ])
     error_message = "The role must be denied access to the bootstrap state."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_role_policy.terraform.policy).Statement :
+      try(s.Condition.StringEquals["aws:ResourceAccount"], "") == "123456789012"
+      if s.Effect == "Allow" && anytrue([for a in flatten([s.Action]) : startswith(a, "s3:")])
+    ])
+    error_message = "S3 access must be limited to buckets in this account."
   }
 }
 
@@ -107,7 +116,7 @@ run "boundary_only_allows_preview_files" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_policy.workload_boundary.policy).Statement :
-      startswith(s.Resource, "arn:aws:s3:::portfolio-platform-previews-123456789012")
+      contains(["arn:aws:s3:::slopeit-s3-portfolio-dev", "arn:aws:s3:::slopeit-s3-portfolio-dev/pr-*"], s.Resource)
       && s.Condition.StringEquals["aws:ResourceAccount"] == "123456789012"
     ])
     error_message = "The boundary must only cover the previews bucket in this account."
@@ -118,7 +127,7 @@ run "state_bucket_is_private_and_recoverable" {
   command = plan
 
   assert {
-    condition     = aws_s3_bucket.state.bucket == "portfolio-platform-tfstate-123456789012"
+    condition     = aws_s3_bucket.state.bucket == "slopeit-s3-portfolio-tfstate-shared"
     error_message = "Unexpected state bucket name."
   }
 
@@ -143,6 +152,34 @@ run "state_bucket_is_private_and_recoverable" {
       s.Effect == "Deny" && s.Condition.Bool["aws:SecureTransport"] == "false"
     ])
     error_message = "The state bucket must reject connections without TLS."
+  }
+}
+
+run "names_follow_the_convention" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for name in [
+        aws_s3_bucket.state.bucket,
+        aws_iam_role.terraform.name,
+        aws_iam_role_policy.terraform.name,
+        aws_iam_policy.workload_boundary.name,
+        local.previews_bucket_name,
+      ] : can(regex("^slopeit-(s3|iam)-portfolio(-[a-z0-9]+)*-(dev|prod|shared)$", name)) && length(name) <= 63
+    ])
+    error_message = "Names must follow <organization>-<service>-<project>[-<component>]-<environment> and have at most 63 characters."
+  }
+
+  assert {
+    condition     = local.previews_bucket_name == "slopeit-s3-portfolio-dev"
+    error_message = "Unexpected previews bucket name."
+  }
+
+  # The backend block cannot use locals, so check that both names match.
+  assert {
+    condition     = strcontains(file("${path.module}/versions.tf"), "bucket       = \"${local.state_bucket_name}\"")
+    error_message = "The backend must use the state bucket."
   }
 }
 
